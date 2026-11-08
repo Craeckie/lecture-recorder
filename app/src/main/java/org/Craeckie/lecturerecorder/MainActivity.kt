@@ -2022,15 +2022,20 @@ private fun isNightMode(context: Context): Boolean =
     (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
         Configuration.UI_MODE_NIGHT_YES
 
-// The manifest's VIEW intent-filter matches the whole lt2srv.iar.kit.edu host (short
-// links, /present/<id>, ...), but only a VIEW intent actually carries a link to open --
-// the launcher MAIN intent has no data at all, and that (not a match failure) is what
-// sends it to the start screen instead of straight into the site.
+// The manifest's VIEW intent-filters match the whole of each known host (short links,
+// /present/<id>, /mobile/session/<id>, ...) plus the lectureviewer.app.link wrapper, and a
+// SEND filter takes shared text. Only an intent that actually carries a link counts -- the
+// launcher MAIN intent has none, and that (not a match failure) is what sends it to the
+// start screen instead of straight into the site. SessionShortLinks.resolve unwraps the
+// app.link form and rejects every host that is not ours.
 private fun matchedViewUrl(intent: Intent?): String? {
-    val data = intent?.data ?: return null
-    if (data.scheme != "http" && data.scheme != "https") return null
-    if (data.host != Uri.parse(SITE_URL).host) return null
-    return data.toString()
+    intent ?: return null
+    val raw = when (intent.action) {
+        Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            ?.let(SessionShortLinks::firstUrl)
+        else -> intent.data?.takeIf { it.scheme == "http" || it.scheme == "https" }?.toString()
+    } ?: return null
+    return SessionShortLinks.resolve(raw)
 }
 
 // The two things setContent shows: the remembered-sessions start screen, or the wrapped

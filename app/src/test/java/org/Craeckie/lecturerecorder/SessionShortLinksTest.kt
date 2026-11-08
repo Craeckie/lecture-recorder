@@ -70,4 +70,83 @@ class SessionShortLinksTest {
         val url = "https://lt2srv.iar.kit.edu/webapi/shorten/xyz"
         assertEquals(url, SessionShortLinks.urlFor(SessionShortLinks.nameFrom(url)!!))
     }
+
+    private val tenant = "example.lecture-translator.carnegie-ai.com"
+
+    @Test
+    fun `tenant host gets a host-qualified id that round-trips`() {
+        val url = "https://$tenant/webapi/shorten/xyz"
+        val id = SessionShortLinks.nameFrom(url)
+        assertEquals("$tenant/xyz", id)
+        assertEquals(url, SessionShortLinks.urlFor(id!!))
+    }
+
+    @Test
+    fun `legacy bare name still maps to the default host`() {
+        assertEquals(
+            "https://lt2srv.iar.kit.edu/webapi/shorten/abc",
+            SessionShortLinks.urlFor("abc"),
+        )
+    }
+
+    @Test
+    fun `mobile session page is opened but not collected`() {
+        val url = "https://$tenant/mobile/session/42"
+        assertNull(SessionShortLinks.nameFrom(url))
+        assertEquals(url, SessionShortLinks.resolve(url))
+    }
+
+    @Test
+    fun `app link is unwrapped, encoded or plain`() {
+        val want = "https://$tenant/mobile/session/42"
+        assertEquals(
+            want,
+            SessionShortLinks.resolve(
+                "https://lectureviewer.app.link/abc?link_record=$tenant/mobile/session/42",
+            ),
+        )
+        assertEquals(
+            want,
+            SessionShortLinks.resolve(
+                "https://lectureviewer.app.link/abc?x=1&link_record=https%3A%2F%2F$tenant%2Fmobile%2Fsession%2F42",
+            ),
+        )
+    }
+
+    @Test
+    fun `app link to a foreign host or without record is rejected`() {
+        assertNull(SessionShortLinks.resolve("https://lectureviewer.app.link/abc?link_record=evil.com/x"))
+        assertNull(SessionShortLinks.resolve("https://lectureviewer.app.link/abc"))
+        assertNull(SessionShortLinks.resolve("https://evil.com/webapi/shorten/abc"))
+        assertNull(SessionShortLinks.resolve("https://evil.com/?link_record=$tenant/x"))
+    }
+
+    @Test
+    fun `lookalike tenant hosts are rejected`() {
+        val domain = "lecture-translator.carnegie-ai.com"
+        listOf(
+            "evil-$domain",
+            "a.$domain.evil.com",
+            "evil.com\\.$domain",
+            "evil.com@a.$domain",
+            "a.b.$domain",
+            domain,
+        ).forEach { host ->
+            assertNull(host, SessionShortLinks.resolve("https://$host/webapi/shorten/abc"))
+            assertNull(host, SessionShortLinks.nameFrom("https://$host/webapi/shorten/abc"))
+            assertNull(
+                host,
+                SessionShortLinks.resolve("https://lectureviewer.app.link/x?link_record=$host/y"),
+            )
+        }
+    }
+
+    @Test
+    fun `firstUrl finds a link in shared text`() {
+        assertEquals(
+            "https://$tenant/webapi/shorten/n",
+            SessionShortLinks.firstUrl("Join: https://$tenant/webapi/shorten/n now"),
+        )
+        assertNull(SessionShortLinks.firstUrl("no link"))
+    }
 }
