@@ -1,58 +1,68 @@
-# 🎙️ Lecture Recorder
+# Lecture Recorder
 
-An unofficial Android app around [KIT's live-transcription site](https://lt2srv.iar.kit.edu/)
-that keeps recording for the whole lecture.
+An unofficial Android app that wraps [KIT's live-transcription site](https://lt2srv.iar.kit.edu/)
+in a `WebView` and keeps it recording reliably in the background.
 
-> ⚠️ **Not affiliated with or endorsed by KIT.** A personal project.
+**Not affiliated with or endorsed by KIT.** This is a personal project, built to fix
+problems the plain mobile browser has with that site during a live lecture:
 
-**📥 [Download the latest APK](https://github.com/Craeckie/lecture-recorder/releases/latest)** (Android 8+)
+- **Keeps the microphone alive in the background.** Since Android 9, a backgrounded app
+  with no microphone-type foreground service is fed digital silence instead of real audio
+  or an error — silently. This app runs a foreground service while a recording is live so
+  the mic keeps working when you switch apps or lock the screen.
+- **Survives rotation and day/night switches.** The site ends the recording session when
+  the page unloads, so anything that reloads the `WebView` (a rotation, a system theme
+  change) would silently kill a live recording. The activity is configured to survive
+  those instead of recreating the page.
+- **Remembers session short links.** Every `/webapi/shorten/<name>` short link the page
+  loads (via tap, redirect, initial load, or a shared QR code) is collected into a start
+  screen, so you can jump back into a session without hunting for the link again.
+- Dark theme in night mode (via [Dark Reader](https://github.com/darkreader/darkreader)),
+  an in-app error page with auto-retry, and the page console forwarded to `logcat` for
+  debugging.
 
-## ⚡ Fast, even late in a lecture
+## Building
 
-- 🚀 **No more slowdown as the transcript grows.** The site's renderer was quadratic; the
-  app patches it. In a benchmark (20-minute transcript, 6× throttled CPU), total render
-  time dropped from **58 s to 0.4 s**.
-- 🎚️ **Native 16 kHz capture.** The WebView resamples the audio off the main thread, instead of
-  the page doing it in JavaScript. On a Pixel 9a, the median audio callback went from
-  **~253 ms to 0–3 ms**.
-
-## 🎤 USB microphones
-
-- 🔌 Records from a **USB headset or audio interface** (Android 12+)
-- ⏱️ Plug it in **before** you start recording. Plugged in mid-recording, it's used from the
-  next recording on, so the running one isn't cut off.
-- ℹ️ USB mics with no headphone output aren't picked up.
-
-## ✨ Also
-
-- 🔒 Keeps recording with the screen locked or another app in front
-- 🔄 Rotating or switching day/night doesn't end the session
-- 🛟 Asks before "back" leaves a live recording, and warns if Android silences the mic
-- 🔗 Opens and remembers session links (tap, share or QR code)
-- 🌙 Dark mode, via [Dark Reader](https://github.com/darkreader/darkreader)
-
-## 🛠️ Build
-
-JDK 17 and Android SDK 35:
+Requires JDK 17 and the Android SDK (`compileSdk`/`targetSdk` 35, `minSdk` 26).
 
 ```sh
-./gradlew testReleaseUnitTest assembleRelease
+./gradlew testReleaseUnitTest
+./gradlew assembleRelease
 ```
 
-CI runs this on every push. With the `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` secrets set,
-the APK is signed (`app-release-signed`), otherwise it's `app-release-unsigned`. Key alias
-(`my-key`) and key password (= store password) can be overridden locally with `KEY_ALIAS` /
-`KEY_PASSWORD`.
+CI (`.github/workflows/build.yml`) runs the same two steps on every push. If the repo has
+`KEYSTORE_BASE64` and `KEYSTORE_PASSWORD` configured as secrets, it uploads a signed
+release APK as the `app-release-signed` build artifact; otherwise (e.g. on a fork without
+those secrets) it falls back to `app-release-unsigned`. The signing key alias defaults to
+`my-key` and the key password to the store password (a local Gradle build can override
+either with the `KEY_ALIAS`/`KEY_PASSWORD` environment variables).
 
-🏷️ **Releasing:** raise `versionName` and `versionCode` in `app/build.gradle.kts` and push to
-`master`. CI creates the tag and the GitHub release.
+Releases happen by version bump: raise `versionName` and `versionCode` in
+`app/build.gradle.kts` and push to `master`. `.github/workflows/release.yml` then tags
+`v<versionName>` and publishes a GitHub release with the signed
+`lecture-recorder-v<versionName>.apk`. No tags are pushed by hand.
 
-## ✍️ Sign with your own key
+## Signing a release build
+
+If you don't have access to the CI-signed `app-release-signed` artifact — e.g. building
+from your own fork — sign a build with your own key instead:
+
+```sh
+scripts/release.sh <keystore-password>
+```
+
+By default this looks for a keystore two directories up (`../../my-debug.jks`, alias
+`my-key`); point it at your own instead with the `KEYSTORE` and `KEY_ALIAS` environment
+variables:
 
 ```sh
 KEYSTORE=/path/to/your.jks KEY_ALIAS=your-alias scripts/release.sh <keystore-password>
 ```
 
-## 📄 License
+Or sign `app/build/outputs/apk/debug/app-debug.apk` (from `./gradlew assembleDebug`)
+however you prefer — `apksigner`, Android Studio, etc.
 
-[MIT](LICENSE). The bundled Dark Reader code in `app/src/main/assets/` has its own MIT license.
+## License
+
+MIT — see [LICENSE](LICENSE). `Dark Reader` code vendored under `app/src/main/assets/`
+ships under its own MIT license.
